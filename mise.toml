@@ -1,2 +1,5 @@
 [tools]
-rust = "1.100.1"
+# profile = "default" pins rustfmt and clippy alongside rustc/cargo. Without it
+# mise inherits rustup's local profile, which differs per machine: a dev box set
+# to "default" has clippy, a CI runner set to "minimal" does not.
+rust = { version = "1.100.1", profile = "default" }
