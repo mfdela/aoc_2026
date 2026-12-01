@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Download the puzzle input for a day into days/dayNN/{p1.txt,p2.txt}
+# Download the puzzle input for a day into days/dayNN/input.txt
 #
 #   scripts/fetch_input.sh 3          # fetch day 3
 #   scripts/fetch_input.sh 3 --force  # re-download, overwriting
 #
-# AoC serves ONE input per day, shared by both parts. We write it to p1.txt and
-# mirror it to p2.txt so part 2 can be edited independently (e.g. trimmed down
-# for debugging) without clobbering part 1.
+# AoC serves ONE input per day, shared by both parts: solving part 1 unlocks the
+# part 2 text, not a new input. So there is a single input.txt per day.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
@@ -23,12 +22,10 @@ done
 
 n="$(day_num "${ARGS[0]}")"
 dir="$(day_dir "$n")"
-p1="$dir/p1.txt"
-p2="$dir/p2.txt"
+input="$dir/input.txt"
 
-if [[ -s "$p1" && $FORCE -eq 0 ]]; then
-  info "day $n input already present ($(wc -c < "$p1") bytes) - use --force to re-download"
-  [[ -s "$p2" ]] || cp "$p1" "$p2"
+if [[ -s "$input" && $FORCE -eq 0 ]]; then
+  info "day $n input already present ($(wc -c < "$input") bytes) - use --force to re-download"
   exit 0
 fi
 
@@ -64,6 +61,5 @@ $(head -c 300 "$tmp")"
 fi
 [[ -s "$tmp" ]] || die "downloaded input is empty"
 
-install -m 0644 "$tmp" "$p1"
-cp "$p1" "$p2"
-info "wrote $(wc -l < "$p1") lines / $(wc -c < "$p1") bytes -> ${p1#$ROOT/} and ${p2#$ROOT/}"
+install -m 0644 "$tmp" "$input"
+info "wrote $(wc -l < "$input") lines / $(wc -c < "$input") bytes -> ${input#$ROOT/}"

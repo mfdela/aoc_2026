@@ -2,7 +2,7 @@
 # aoc - one entry point for Advent of Code 2026
 #
 #   ./aoc new <day>      scaffold days/dayNN
-#   ./aoc fetch <day>    download input -> days/dayNN/{p1.txt,p2.txt}
+#   ./aoc fetch <day>    download input -> days/dayNN/input.txt
 #   ./aoc start <day>    new + fetch (+ open puzzle URL)
 #   ./aoc build <day>    cargo build --release -p dayNN
 #   ./aoc run <day>      fetch if needed, then run

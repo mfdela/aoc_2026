@@ -51,7 +51,7 @@ case "$MODE" in
     info "binary: target/$PROFILE/$crate"
     ;;
   run)
-    if [[ ! -s "$dir/p1.txt" ]]; then
+    if [[ ! -s "$dir/input.txt" ]]; then
       info "no input yet, fetching day $n"
       "$ROOT/scripts/fetch_input.sh" "$n"
     fi

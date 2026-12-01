@@ -42,10 +42,10 @@ fn part2(input: &str) -> impl std::fmt::Display {
 }
 
 fn main() {
-    let (p1, p2) = aoc::inputs!();
+    let input = aoc::input!();
     let t = std::time::Instant::now();
-    println!("part 1: {}", part1(&p1));
-    println!("part 2: {}", part2(&p2));
+    println!("part 1: {}", part1(&input));
+    println!("part 2: {}", part2(&input));
     eprintln!("({:.2?})", t.elapsed());
 }
 

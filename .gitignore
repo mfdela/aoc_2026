@@ -1,8 +1,6 @@
 # ---- puzzle inputs (never commit: AoC asks that inputs stay private) ----
-p1.txt
-p2.txt
-days/**/p1.txt
-days/**/p2.txt
+input.txt
+days/**/input.txt
 *.input
 
 # ---- secrets ----

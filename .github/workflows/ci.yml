@@ -35,7 +35,7 @@ jobs:
       - name: Build
         run: cargo build --workspace --release
 
-      # Inputs are gitignored, so only tests that rely on inlined examples run.
+      # input.txt is gitignored, so only tests using inlined examples run.
       - name: Test
         run: cargo test --workspace
 

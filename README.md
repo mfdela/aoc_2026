@@ -17,7 +17,7 @@ Application/Storage → Cookies → `adventofcode.com` → copy the value of
 
 ```sh
 ./aoc start 1     # scaffold days/day01 + download its input
-./aoc fetch 1     # (re)download input   -> days/day01/p1.txt, p2.txt
+./aoc fetch 1     # (re)download input   -> days/day01/input.txt
 ./aoc run 1       # build --release and run (auto-fetches if input missing)
 ./aoc check 1     # cargo check + clippy -D warnings
 ./aoc test 1      # cargo test -p day01
@@ -43,14 +43,13 @@ crates/aoc/          shared helpers (input loading, parsing)
 days/day01/
   Cargo.toml
   src/main.rs        part1() / part2() / example test
-  p1.txt  p2.txt     inputs — gitignored
+  input.txt          puzzle input — gitignored
 ```
 
 ## Inputs
 
-Advent of Code serves a single input per day, shared by both parts. The
-fetcher writes it to `p1.txt` and mirrors it to `p2.txt`, so part 2 can be
-edited independently (trimmed for debugging, say) without touching part 1.
-Both are gitignored — AoC asks that inputs are not republished.
+Advent of Code serves a single input per day, shared by both parts — solving
+part 1 unlocks the part 2 *text*, not a new input file. So each day has one
+`input.txt`, gitignored, since AoC asks that inputs are not republished.
 
-Each day's `main.rs` gets them via `aoc::inputs!()`.
+Each day's `main.rs` reads it via `aoc::input!()`.
