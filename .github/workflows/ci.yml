@@ -15,8 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        run: rustup component add rustfmt clippy
+      # Installs the exact Rust version pinned in mise.toml, so CI and local
+      # builds cannot drift onto different toolchains.
+      - uses: jdx/mise-action@v2
+
+      - name: Toolchain versions
+        run: rustc --version && cargo clippy --version && cargo fmt --version
 
       - uses: actions/cache@v4
         with:
@@ -24,7 +28,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', 'mise.toml') }}
 
       - name: Format
         run: cargo fmt --all -- --check

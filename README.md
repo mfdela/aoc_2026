@@ -4,6 +4,18 @@ Cargo workspace, one crate per day, plus scripts to pull inputs and build.
 
 ## Setup
 
+The Rust toolchain is pinned in `mise.toml`, so [mise](https://mise.jdx.dev)
+installs the exact version CI uses:
+
+```sh
+mise install        # installs the pinned rust
+mise current rust   # confirm
+```
+
+With mise activated in your shell (or via `~/.local/share/mise/shims` on
+`PATH`), plain `cargo` inside this repo resolves to the pinned toolchain —
+including `clippy` and `rustfmt`. Bump it with `mise use rust@<version>`.
+
 ```sh
 cp .env.example .env
 # paste your adventofcode.com `session` cookie into .env
@@ -34,6 +46,7 @@ Plain cargo works too: `cargo run --release -p day01`.
 
 ```
 aoc                  entry point (dispatcher)
+mise.toml            pinned rust toolchain
 scripts/
   common.sh          shared helpers, .env loader
   fetch_input.sh     input downloader
