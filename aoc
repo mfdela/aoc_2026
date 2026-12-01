@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# aoc - one entry point for Advent of Code 2026
+#
+#   ./aoc new <day>      scaffold days/dayNN
+#   ./aoc fetch <day>    download input -> days/dayNN/{p1.txt,p2.txt}
+#   ./aoc start <day>    new + fetch (+ open puzzle URL)
+#   ./aoc build <day>    cargo build --release -p dayNN
+#   ./aoc run <day>      fetch if needed, then run
+#   ./aoc check <day>    cargo fmt --check + check + clippy -D warnings
+#   ./aoc test <day>     cargo test
+#   ./aoc fmt            cargo fmt --all
+#   ./aoc all            build the whole workspace
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HERE/scripts/common.sh"
+
+usage() { usage_from_header "$0"; }
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  new)    exec "$HERE/scripts/new_day.sh" "$@" ;;
+  fetch)  exec "$HERE/scripts/fetch_input.sh" "$@" ;;
+  build)  exec "$HERE/scripts/build_day.sh" "$@" ;;
+  run)    exec "$HERE/scripts/build_day.sh" "$@" --run ;;
+  check)  exec "$HERE/scripts/build_day.sh" "$@" --check ;;
+  test)   exec "$HERE/scripts/build_day.sh" "$@" --test ;;
+  fmt)    cd "$HERE" && exec cargo fmt --all ;;
+  start)
+    [[ $# -ge 1 ]] || die "usage: ./aoc start <day>"
+    n="$(day_num "$1")"
+    "$HERE/scripts/new_day.sh" "$n"
+    "$HERE/scripts/fetch_input.sh" "$n"
+    info "puzzle: https://adventofcode.com/$YEAR/day/$n"
+    ;;
+  all)
+    cd "$HERE" && exec cargo build --release --workspace ;;
+  -h|--help|help) usage ;;
+  *) printf 'unknown command: %s\n\n' "$cmd" >&2; usage; exit 1 ;;
+esac
