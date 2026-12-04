@@ -1,0 +1,8 @@
+[package]
+name = "day03"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+aoc.workspace = true
