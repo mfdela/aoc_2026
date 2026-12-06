@@ -5,7 +5,7 @@ https://adventofcode.com/2026/day/6
 | part | answer | notes |
 | ---- | ------ | ----- |
 | 1    |        | graph centre of a scrambled 41x41 grid, two BFS |
-| 2    |        |       |
+| 2    |        | orientation pinned by three anchor lights, 8 symmetries searched |
 
 ## The shape is the puzzle
 
@@ -75,7 +75,50 @@ bijection is the guarantee. `distances` separately asserts every light was
 reached, so a disconnected manual panics instead of reconstructing a fragment.
 
 `synthetic(side)` builds a manual at any size with sparse scrambled IDs,
-shuffled lines and each wire written from a random end, returning the ID it
-placed at the true centre. Running it at sides 3, 5, 7 and 41 covers the real
-scale, which the 3x3 example cannot, without depending on the gitignored
-`input.txt`.
+shuffled lines and each wire written from a random end, returning it alongside
+the true layout so tests can check any light, not just the centre. Running it
+at sides 3, 5, 7 and 41 covers the real scale, which the 3x3 example cannot,
+without depending on the gitignored `input.txt`.
+
+## Part 2: pinning the orientation
+
+Part 2 is the ambiguity above, handed back as the puzzle. Three anchor lights
+are given absolute coordinates, which selects one labelling out of the eight.
+The anchors also sit well outside `0..side`, so the transform is a symmetry
+*and* a translation.
+
+The eight symmetries are the signed permutation matrices, so the search is:
+
+    for m in SYMMETRIES {
+        shift = target - m * relative[first anchor]
+        if every anchor lands on its target { this is the orientation }
+    }
+
+Exactly one fits, on the example and on the real input, and `orient` asserts
+that rather than taking the first match. Ambiguous anchors therefore fail
+loudly: one anchor alone fixes the translation but leaves all eight symmetries
+fitting, and three *collinear* anchors are fixed by a reflection in their own
+line, so two orientations fit. Both are tested.
+
+### A cross-check that does not work
+
+Verifying the answer by matching light 2026's wire distance to each anchor
+against the Manhattan distance from the candidate coordinate looks like an
+independent confirmation. The distances do match exactly (38, 9, 42), but
+**ten lights share that distance triple**: Manhattan balls are diamonds, and
+three diamonds do not trilaterate to a unique point the way three circles do.
+It is a necessary condition, not a sufficient one.
+
+What does work is labelling-independence. Reconstruct from all eight
+`(corner, adjacent corner)` starting pairs, orient each against the anchors,
+and require one placement. That tests the claim that the arbitrary corner
+choice cannot leak into the answer, rather than asserting it in a comment.
+
+Two more invariants worth having:
+
+- **Isometry.** Wire distance between any two lights must equal the Manhattan
+  distance between their final coordinates, checked over all pairs.
+- **Whole-layout, at scale.** A synthetic 41x41 grid with known ground truth,
+  rotated a quarter turn and translated, with three lights given as anchors:
+  all 1681 lights must land exactly where that transform says. This is the
+  test that would catch a wrong symmetry matrix.

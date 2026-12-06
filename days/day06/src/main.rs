@@ -12,10 +12,35 @@ use std::collections::{HashMap, VecDeque};
 struct Grid {
     /// Light ID of each node index.
     ids: Vec<u32>,
+    /// Node index of each light ID, the inverse of `ids`.
+    index: HashMap<u32, usize>,
     /// Neighbouring node indices, deduplicated.
     adj: Vec<Vec<usize>>,
     /// The grid is `side * side` lights.
     side: usize,
+}
+
+/// A coordinate in the oriented grid.
+///
+/// Part 2's anchors sit well outside `0..side`, so the finished layout is
+/// translated as well as rotated: signed and unbounded.
+type Point = (i64, i64);
+
+/// The eight symmetries of a square, as signed permutation matrices:
+/// `(i, j)` maps to `(a*i + b*j, c*i + d*j)` for `[a, b, c, d]`.
+const SYMMETRIES: [[i64; 4]; 8] = [
+    [1, 0, 0, 1],
+    [-1, 0, 0, 1],
+    [1, 0, 0, -1],
+    [-1, 0, 0, -1],
+    [0, 1, 1, 0],
+    [0, -1, 1, 0],
+    [0, 1, -1, 0],
+    [0, -1, -1, 0],
+];
+
+fn turn(m: [i64; 4], (i, j): Point) -> Point {
+    (m[0] * i + m[1] * j, m[2] * i + m[3] * j)
 }
 
 /// One light ID.
@@ -79,6 +104,7 @@ fn parse(input: &str) -> Grid {
     let grid = Grid {
         side: square_side(ids.len()),
         ids,
+        index,
         adj,
     };
     grid.check_shape();
@@ -142,28 +168,33 @@ impl Grid {
         dist
     }
 
+    /// Node indices of the four corners.
+    fn corners(&self) -> Vec<usize> {
+        let corners: Vec<usize> = (0..self.adj.len())
+            .filter(|&v| self.adj[v].len() == 2)
+            .collect();
+        assert_eq!(corners.len(), 4, "a square grid has four corners");
+        corners
+    }
+
     /// `(row, column)` of every light, from two breadth-first sweeps.
     ///
     /// A grid has eight symmetries, so which corner becomes `(0, 0)` is an
     /// arbitrary choice of one labelling out of eight. Any answer read off
     /// these coordinates must therefore be symmetry-invariant -- the middle
-    /// is, since every symmetry fixes it.
-    fn coordinates(&self) -> Vec<(usize, usize)> {
+    /// is, since every symmetry fixes it, and part 2 pins the choice outright
+    /// by naming where three lights must sit.
+    ///
+    /// `origin` becomes `(0, 0)` and `across` becomes `(0, side - 1)`, so the
+    /// two must share a side of the square.
+    fn coordinates_from(&self, origin: usize, across: usize) -> Vec<(usize, usize)> {
         let span = (self.side - 1) as i64;
-        let corners: Vec<usize> = (0..self.adj.len())
-            .filter(|&v| self.adj[v].len() == 2)
-            .collect();
-        assert_eq!(corners.len(), 4, "a square grid has four corners");
-
-        // Two corners sharing a side, `span` apart. The remaining pair is
-        // diagonal at `2 * span`, which pins down no axis.
-        let origin = corners[0];
         let from_origin = self.distances(origin);
-        let across = corners[1..]
-            .iter()
-            .copied()
-            .find(|&c| i64::from(from_origin[c]) == span)
-            .expect("each corner shares a side with two others");
+        assert_eq!(
+            i64::from(from_origin[across]),
+            span,
+            "the two corners must share a side, not a diagonal"
+        );
         let from_across = self.distances(across);
 
         // With origin at (0, 0) and across at (0, span), distances in a grid
@@ -197,6 +228,64 @@ impl Grid {
         coords
     }
 
+    /// `coordinates_from` with an arbitrary corner pair. One of eight equally
+    /// valid labellings.
+    fn coordinates(&self) -> Vec<(usize, usize)> {
+        let corners = self.corners();
+        let origin = corners[0];
+        let from_origin = self.distances(origin);
+        // The remaining pair is diagonal at `2(side - 1)`, which pins no axis.
+        let across = corners[1..]
+            .iter()
+            .copied()
+            .find(|&c| from_origin[c] as usize == self.side - 1)
+            .expect("each corner shares a side with two others");
+        self.coordinates_from(origin, across)
+    }
+
+    /// Node index of a light ID.
+    fn index_of(&self, id: u32) -> usize {
+        *self
+            .index
+            .get(&id)
+            .unwrap_or_else(|| panic!("no light has id {id}"))
+    }
+
+    /// Absolute coordinates of every light, in the one orientation placing
+    /// each anchor light at its stated coordinate.
+    ///
+    /// `relative` is any labelling from `coordinates_from`; the search over
+    /// all eight symmetries plus a translation means the answer does not
+    /// depend on which one. Exactly one orientation may fit: anchors that
+    /// leave two fitting (too few, or degenerate ones such as three collinear
+    /// lights) are rejected rather than resolved arbitrarily.
+    fn orient(&self, relative: &[(usize, usize)], anchors: &[(u32, Point)]) -> Vec<Point> {
+        let &(first, target) = anchors.first().expect("no anchors to orient by");
+        let cell = |v: usize| (relative[v].0 as i64, relative[v].1 as i64);
+
+        let mut oriented = None;
+        for m in SYMMETRIES {
+            // Pin the translation with one anchor, then test them all.
+            let base = turn(m, cell(self.index_of(first)));
+            let shift = (target.0 - base.0, target.1 - base.1);
+            let place = |v: usize| {
+                let p = turn(m, cell(v));
+                (p.0 + shift.0, p.1 + shift.1)
+            };
+            if anchors
+                .iter()
+                .all(|&(id, want)| place(self.index_of(id)) == want)
+            {
+                assert!(
+                    oriented.is_none(),
+                    "the anchors do not pin down one orientation"
+                );
+                oriented = Some((0..self.adj.len()).map(place).collect());
+            }
+        }
+        oriented.expect("no orientation puts the anchor lights where they belong")
+    }
+
     /// ID of the light exactly in the middle.
     fn middle(&self) -> u32 {
         // `side` is odd, so this is the exact centre in both axes.
@@ -214,9 +303,19 @@ fn part1(input: &str) -> impl std::fmt::Display {
     parse(input).middle()
 }
 
+/// Part 2 fixes the orientation by naming where three lights must sit.
+const ANCHORS: [(u32, Point); 3] = [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))];
+
+/// Where light `query` ends up once the anchors are honoured, as `x,y`.
+fn locate(input: &str, anchors: &[(u32, Point)], query: u32) -> String {
+    let grid = parse(input);
+    let placed = grid.orient(&grid.coordinates(), anchors);
+    let (x, y) = placed[grid.index_of(query)];
+    format!("{x},{y}")
+}
+
 fn part2(input: &str) -> impl std::fmt::Display {
-    let _ = aoc::lines(input);
-    "todo"
+    locate(input, &ANCHORS, 2026)
 }
 
 fn main() {
@@ -321,10 +420,11 @@ mod tests {
     }
 
     /// Build an `n x n` grid manual with scrambled sparse IDs and shuffled
-    /// lines, returning it alongside the ID sitting at the true centre.
+    /// lines, returning it alongside the true layout: `layout[i * side + j]`
+    /// is the ID of the light at `(i, j)`.
     ///
     /// This reaches the real 41x41 scale, which the 3x3 example cannot.
-    fn synthetic(side: usize) -> (String, u32) {
+    fn synthetic(side: usize) -> (String, Vec<u32>) {
         let n = side * side;
         // Sparse ids, like the real input: odd numbers only, shuffled by a
         // small deterministic LCG so the test is reproducible.
@@ -359,17 +459,22 @@ mod tests {
             lines.swap(i, next() % (i + 1));
         }
 
+        (lines.join("\n"), ids)
+    }
+
+    /// The ID a synthetic layout puts in the middle.
+    fn centre_of(side: usize, layout: &[u32]) -> u32 {
         let mid = side / 2;
-        (lines.join("\n"), ids[mid * side + mid])
+        layout[mid * side + mid]
     }
 
     #[test]
     fn finds_the_middle_at_several_sizes() {
         for side in [3, 5, 7, 41] {
-            let (manual, expected) = synthetic(side);
+            let (manual, layout) = synthetic(side);
             assert_eq!(
                 part1(&manual).to_string(),
-                expected.to_string(),
+                centre_of(side, &layout).to_string(),
                 "{side}x{side}"
             );
         }
@@ -397,7 +502,8 @@ mod tests {
     #[test]
     fn eccentricity_agrees_with_the_coordinate_reconstruction() {
         for side in [3, 5, 7, 41] {
-            let (manual, expected) = synthetic(side);
+            let (manual, layout) = synthetic(side);
+            let expected = centre_of(side, &layout);
             let grid = parse(&manual);
             assert_eq!(grid.middle(), expected, "{side}x{side} by coordinates");
             assert_eq!(
@@ -440,6 +546,118 @@ mod tests {
         // A 4x4 grid: a well formed grid, but it has four middle lights.
         let (manual, _) = synthetic(4);
         let _ = parse(&manual);
+    }
+
+    /// The example's own part 2 anchors, which the puzzle states put light 7
+    /// at 12,22.
+    const EXAMPLE_ANCHORS: [(u32, Point); 3] = [(1, (11, 20)), (2, (10, 22)), (3, (12, 20))];
+
+    #[test]
+    fn example_part2() {
+        assert_eq!(locate(EXAMPLE, &EXAMPLE_ANCHORS, 7), "12,22");
+    }
+
+    #[test]
+    fn every_corner_labelling_gives_the_same_placement() {
+        // The reconstruction picks one of eight labellings arbitrarily, so
+        // the orientation search has to undo that choice. Run all eight
+        // (corner, adjacent corner) pairs and demand one answer.
+        let grid = parse(EXAMPLE);
+        let corners = grid.corners();
+        let mut seen = Vec::new();
+        for &origin in &corners {
+            let from_origin = grid.distances(origin);
+            for &across in &corners {
+                if from_origin[across] as usize != grid.side - 1 {
+                    continue;
+                }
+                let relative = grid.coordinates_from(origin, across);
+                let placed = grid.orient(&relative, &EXAMPLE_ANCHORS);
+                seen.push(placed[grid.index_of(7)]);
+            }
+        }
+        assert_eq!(seen.len(), 8, "four corners, two side-sharing each");
+        assert!(
+            seen.iter().all(|&p| p == (12, 22)),
+            "labelling changed the answer: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn orienting_preserves_every_distance() {
+        // The placement must be an isometry: wire distance between any two
+        // lights has to equal the Manhattan distance between their final
+        // coordinates. This checks the whole layout, not just the anchors.
+        let grid = parse(EXAMPLE);
+        let placed = grid.orient(&grid.coordinates(), &EXAMPLE_ANCHORS);
+        for u in 0..grid.ids.len() {
+            let wires = grid.distances(u);
+            for v in 0..grid.ids.len() {
+                let manhattan =
+                    (placed[u].0 - placed[v].0).abs() + (placed[u].1 - placed[v].1).abs();
+                assert_eq!(
+                    i64::from(wires[v]),
+                    manhattan,
+                    "lights {} and {}",
+                    grid.ids[u],
+                    grid.ids[v]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn places_every_light_at_the_real_scale() {
+        // Rotate the known synthetic layout by a quarter turn and shift it off
+        // the origin, feed three lights as anchors, then demand that all 1681
+        // lights land exactly where that transform says they should.
+        let side = 41;
+        let (manual, layout) = synthetic(side);
+        let span = (side - 1) as i64;
+        let want = |i: usize, j: usize| (j as i64 + 100, span - i as i64 + 200);
+
+        let anchors: Vec<(u32, Point)> = [(0, 0), (0, side - 1), (side - 1, 7)]
+            .iter()
+            .map(|&(i, j)| (layout[i * side + j], want(i, j)))
+            .collect();
+
+        let grid = parse(&manual);
+        let placed = grid.orient(&grid.coordinates(), &anchors);
+        for i in 0..side {
+            for j in 0..side {
+                let id = layout[i * side + j];
+                assert_eq!(placed[grid.index_of(id)], want(i, j), "light {id}");
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "do not pin down one orientation")]
+    fn rejects_anchors_that_leave_the_orientation_open() {
+        // One anchor fixes the translation but nothing else, so all eight
+        // symmetries still fit and the placement is ambiguous.
+        let _ = locate(EXAMPLE, &[(1, (11, 20))], 7);
+    }
+
+    #[test]
+    #[should_panic(expected = "do not pin down one orientation")]
+    fn rejects_collinear_anchors() {
+        // 4, 9 and 2 are a whole side of the example, so a reflection in that
+        // side maps the three onto themselves and two orientations fit.
+        let _ = locate(EXAMPLE, &[(4, (0, 0)), (9, (0, 1)), (2, (0, 2))], 7);
+    }
+
+    #[test]
+    #[should_panic(expected = "no orientation puts the anchor lights")]
+    fn rejects_anchors_no_symmetry_can_satisfy() {
+        // 1 and 6 are adjacent, so no isometry puts them three apart.
+        let _ = locate(EXAMPLE, &[(1, (0, 0)), (6, (0, 3)), (3, (5, 5))], 7);
+    }
+
+    #[test]
+    #[should_panic(expected = "no light has id")]
+    fn rejects_an_unknown_light() {
+        let _ = locate(EXAMPLE, &EXAMPLE_ANCHORS, 404);
     }
 
     #[test]
